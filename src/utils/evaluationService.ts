@@ -156,6 +156,18 @@ async function sendSubmissionToGoogleDrive(submission: StudentSubmissionRecord):
     .map(([compId, stat]) => `${compId}: ${stat.percentage}%`)
     .join(' | ');
 
+  const compactReviews = Array.isArray(submission.reviews)
+    ? submission.reviews.map((rev) => ({
+        questionId: rev.questionId,
+        competency: rev.competency,
+        prompt: rev.prompt,
+        studentAnswerLabel: rev.studentAnswerLabel,
+        correctAnswerLabel: rev.correctAnswerLabel,
+        isCorrect: rev.isCorrect,
+        feedback: rev.feedback,
+      }))
+    : [];
+
   const payload = {
     nom: submission.studentLastName,
     prenom: submission.studentFirstName,
@@ -166,6 +178,8 @@ async function sendSubmissionToGoogleDrive(submission: StudentSubmissionRecord):
     bonnesReponses: String(submission.scoreCorrect),
     totalQuestions: String(submission.scoreTotal),
     detailCompetences,
+    generalFeedback: submission.generalFeedback,
+    reviews: compactReviews,
     date: formatDateFr(submission.submittedAt),
     dureeSecondes: String(submission.durationSeconds),
   };

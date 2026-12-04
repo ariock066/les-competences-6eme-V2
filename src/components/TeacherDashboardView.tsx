@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { CRCN_DOMAINS, getDomainMeta, type DomainId } from '../data/curriculum';
 import {
+  clearTeacherEvaluations,
   clearTeacherSubmissions,
   deleteTeacherSubmission,
   fetchTeacherDashboard,
@@ -78,6 +79,9 @@ export function TeacherDashboardView({
   const [confirmClearResults, setConfirmClearResults] = useState(false);
   const [clearingResults, setClearingResults] = useState(false);
   const [closingEvaluation, setClosingEvaluation] = useState(false);
+  const [confirmClearEvaluations, setConfirmClearEvaluations] = useState(false);
+  const [clearDriveCsvOnReset, setClearDriveCsvOnReset] = useState(false);
+  const [clearingEvaluations, setClearingEvaluations] = useState(false);
 
   useEffect(() => {
     if (!teacherToken) return;
@@ -194,6 +198,35 @@ export function TeacherDashboardView({
     setLatestGeneratedCode((prev) =>
       prev && isAccessCodeValid(prev, now) ? { ...prev, revoked: true } : prev
     );
+    onEvaluationStatusChanged?.();
+  };
+
+  const handleClearEvaluations = async () => {
+    if (!teacherToken || clearingEvaluations) return;
+    setClearingEvaluations(true);
+    setDashboardError(null);
+    const res = await clearTeacherEvaluations(teacherToken, backendMode, {
+      clearDriveCsv: clearDriveCsvOnReset,
+    });
+    setClearingEvaluations(false);
+
+    if (res.unauthorized) {
+      onLogout();
+      return;
+    }
+    if (!res.ok) {
+      setDashboardError(res.error || 'Impossible d’effacer les évaluations.');
+      return;
+    }
+
+    setCodes([]);
+    setLatestGeneratedCode(null);
+    if (clearDriveCsvOnReset) {
+      setSubmissions([]);
+      setInspectedSubmission(null);
+    }
+    setConfirmClearEvaluations(false);
+    setClearDriveCsvOnReset(false);
     onEvaluationStatusChanged?.();
   };
 
@@ -507,7 +540,7 @@ export function TeacherDashboardView({
 
       {/* Section 1: Code Generator (1h10 duration) */}
       <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 space-y-6">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
               1. Générer un code d’accès élève (durée : 1h10)
@@ -517,10 +550,65 @@ export function TeacherDashboardView({
               exercice pendant 1 heure 10 minutes.
             </p>
           </div>
-          <span className="font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
-            {activeCodesCount} code(s) actif(s)
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+              {activeCodesCount} code(s) actif(s)
+            </span>
+            {codes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setConfirmClearEvaluations(true)}
+                disabled={clearingEvaluations}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 dark:border-red-900/70 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-40 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Effacer les évaluations</span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {confirmClearEvaluations && (
+          <div
+            role="alert"
+            className="flex flex-col gap-3 rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/50 p-4 text-xs text-red-950 dark:text-red-100 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="space-y-2">
+              <p className="font-semibold">
+                Effacer l’historique des codes d’évaluation et déverrouiller les cours ?
+              </p>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={clearDriveCsvOnReset}
+                  onChange={(e) => setClearDriveCsvOnReset(e.target.checked)}
+                  className="rounded border-red-300"
+                />
+                <span>Vider aussi les résultats enregistrés dans le CSV sur Google Drive</span>
+              </label>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={clearingEvaluations}
+                onClick={() => void handleClearEvaluations()}
+                className="rounded-lg bg-red-700 px-3.5 py-2 font-semibold text-white hover:bg-red-800 disabled:opacity-60 cursor-pointer"
+              >
+                {clearingEvaluations ? 'Suppression…' : 'Confirmer'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmClearEvaluations(false);
+                  setClearDriveCsvOnReset(false);
+                }}
+                className="rounded-lg border border-red-300 dark:border-red-700 bg-white dark:bg-slate-900 px-3.5 py-2 font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Annuler
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Domain Selector */}
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-5">

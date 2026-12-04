@@ -13,6 +13,9 @@ import {
 
 export type BackendMode = 'server' | 'static';
 
+const GOOGLE_APPS_SCRIPT_WEBHOOK_URL =
+  'https://script.google.com/macros/s/AKfycbwQ-JsaaHbofvvgIx-8jGypwZ_BZFl8M5fO_eaLkqj222LQc5s1Pd4cVxoiPafTfrNV/exec';
+
 export interface AccessCodeRecord {
   code: string;
   domainId: DomainId;
@@ -100,6 +103,50 @@ interface StaticActiveAttempt {
 }
 
 let staticLoginFailures = { count: 0, resetAt: 0 };
+
+function formatDateFr(timestampMs: number): string {
+  const d = new Date(timestampMs);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+async function sendSubmissionToGoogleDrive(submission: StudentSubmissionRecord): Promise<void> {
+  if (!GOOGLE_APPS_SCRIPT_WEBHOOK_URL) {
+    return;
+  }
+
+  const detailCompetences = Object.entries(submission.byCompetency)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([compId, stat]) => `${compId}: ${stat.percentage}%`)
+    .join(' | ');
+
+  const payload = {
+    nom: submission.studentLastName,
+    prenom: submission.studentFirstName,
+    classe: submission.studentClass,
+    domaine: `Domaine ${submission.domainId}`,
+    code: submission.code,
+    scorePourcent: `${submission.percentage}%`,
+    bonnesReponses: String(submission.scoreCorrect),
+    totalQuestions: String(submission.scoreTotal),
+    detailCompetences,
+    date: formatDateFr(submission.submittedAt),
+    dureeSecondes: String(submission.durationSeconds),
+  };
+
+  try {
+    await fetch(GOOGLE_APPS_SCRIPT_WEBHOOK_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Ne bloque pas l'affichage de la correction côté élève en cas de coupure réseau
+  }
+}
 
 function isStaticHostResponse(res: Response): boolean {
   const contentType = (res.headers.get('content-type') || '').toLowerCase();
@@ -755,6 +802,8 @@ export async function submitStudentEvaluation(params: {
     saveStaticAttempts(attempts);
     store.submissions.push(submission);
     saveStaticStore(store);
+
+    await sendSubmissionToGoogleDrive(submission);
 
     return {
       ok: true,

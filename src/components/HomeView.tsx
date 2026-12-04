@@ -32,6 +32,7 @@ import {
   computeValidationSummary,
   type ProgressState,
 } from '../utils/learningEngine';
+import { resolveImageSrc } from '../utils/images';
 import type { AppRoute } from './TopNav';
 
 interface HomeViewProps {
@@ -130,10 +131,10 @@ export function HomeView({ domainId, progress, completionPercent, onNavigate }: 
   const completedInDomain = DOMAIN_COMPETENCIES[domainId].filter((id) =>
     progress.completedChapters.includes(id)
   ).length;
+  const heroSrc = resolveImageSrc(domainMeta.heroImage);
 
   return (
     <div className="space-y-12">
-      {/* Hero Section */}
       <section className="grid grid-cols-1 items-stretch gap-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-10 lg:grid-cols-12">
         <div className="flex flex-col justify-between gap-6 lg:col-span-7">
           <div className="space-y-4">
@@ -176,7 +177,6 @@ export function HomeView({ domainId, progress, completionPercent, onNavigate }: 
               </button>
             </div>
 
-            {/* Compact Progress Strip */}
             <div className="border-t border-slate-100 dark:border-slate-800 pt-4">
               <div className="mb-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between text-xs text-slate-600 dark:text-slate-400">
                 <span className="font-medium text-slate-800 dark:text-slate-200">
@@ -206,7 +206,7 @@ export function HomeView({ domainId, progress, completionPercent, onNavigate }: 
 
         <div className="relative overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 lg:col-span-5">
           <img
-            src={domainMeta.heroImage}
+            src={heroSrc}
             alt={domainMeta.heroImageAlt}
             referrerPolicy="no-referrer"
             className="h-64 w-full object-cover lg:h-full"
@@ -214,7 +214,6 @@ export function HomeView({ domainId, progress, completionPercent, onNavigate }: 
         </div>
       </section>
 
-      {/* Validation Scoreboard by Part + Total */}
       <section aria-labelledby="validation-heading" className="space-y-4">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -301,7 +300,6 @@ export function HomeView({ domainId, progress, completionPercent, onNavigate }: 
         </div>
       </section>
 
-      {/* Competency Modules */}
       <section aria-labelledby="competences-heading" className="space-y-6">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -405,7 +403,6 @@ export function HomeView({ domainId, progress, completionPercent, onNavigate }: 
         </div>
       </section>
 
-      {/* How to use this app in 3 simple steps */}
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           <div className="space-y-1.5">

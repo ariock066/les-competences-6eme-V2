@@ -22,6 +22,7 @@ import {
   type CourseLessonSection,
 } from '../data/curriculum';
 import { PART_VALIDATION_THRESHOLD, QUESTIONS_PER_PART } from '../utils/learningEngine';
+import { resolveImageSrc } from '../utils/images';
 import { CompetencySandbox } from './InteractiveSandboxes';
 import type { AppRoute } from './TopNav';
 
@@ -123,17 +124,18 @@ function ExampleFigure({
   image: NonNullable<CourseLessonSection['exampleImage']>;
 }) {
   const [failed, setFailed] = useState(false);
+  const resolvedSrc = resolveImageSrc(image.src);
 
   useEffect(() => {
     setFailed(false);
-  }, [image.src]);
+  }, [resolvedSrc]);
 
   return (
     <figure className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950">
       <div className="relative aspect-[4/3] max-h-80 w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
         {!failed ? (
           <img
-            src={image.src}
+            src={resolvedSrc}
             alt={image.alt}
             referrerPolicy="no-referrer"
             onError={() => setFailed(true)}
@@ -167,14 +169,14 @@ function ExampleDiagramFigure({ diagram }: { diagram: CourseExampleDiagram }) {
             <rect width="640" height="240" rx="12" fill="#F8FAFC" />
             <rect x="20" y="24" width="184" height="192" rx="12" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="2" />
             <text x="112" y="54" textAnchor="middle" fill="#1E3A8A" fontSize="15" fontWeight="700">
-              &quot;...&quot;
+              "..."
             </text>
             <text x="112" y="78" textAnchor="middle" fill="#1D4ED8" fontSize="12" fontWeight="600">
               Expression exacte
             </text>
             <rect x="34" y="96" width="156" height="32" rx="6" fill="#FFFFFF" stroke="#BFDBFE" />
             <text x="112" y="116" textAnchor="middle" fill="#0F172A" fontSize="10" fontWeight="600">
-              &quot;château de Chambord&quot;
+              "château de Chambord"
             </text>
             <text x="112" y="158" textAnchor="middle" fill="#334155" fontSize="11">
               Cherche ces mots collés
@@ -229,7 +231,6 @@ function ExampleDiagramFigure({ diagram }: { diagram: CourseExampleDiagram }) {
             className="h-auto w-full"
           >
             <rect width="640" height="240" rx="12" fill="#F8FAFC" />
-            {/* Left tree */}
             <rect x="24" y="22" width="330" height="196" rx="12" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.5" />
             <text x="42" y="48" fill="#0F172A" fontSize="13" fontWeight="700">
               Arborescence de dossiers claire
@@ -260,7 +261,6 @@ function ExampleDiagramFigure({ diagram }: { diagram: CourseExampleDiagram }) {
               2026-04_volcans.odt
             </text>
 
-            {/* Right backup */}
             <rect x="378" y="22" width="238" height="196" rx="12" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="2" />
             <text x="497" y="48" textAnchor="middle" fill="#1E3A8A" fontSize="13" fontWeight="700">
               Règle : Double sauvegarde
@@ -293,7 +293,6 @@ function ExampleDiagramFigure({ diagram }: { diagram: CourseExampleDiagram }) {
             className="h-auto w-full"
           >
             <rect width="640" height="240" rx="12" fill="#F8FAFC" />
-            {/* Spreadsheet Left */}
             <rect x="24" y="24" width="330" height="192" rx="10" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.5" />
             <rect x="24" y="24" width="330" height="32" rx="10" fill="#E2E8F0" />
             <text x="52" y="45" textAnchor="middle" fill="#334155" fontSize="11" fontWeight="700">
@@ -306,7 +305,6 @@ function ExampleDiagramFigure({ diagram }: { diagram: CourseExampleDiagram }) {
               Colonne B (Pages)
             </text>
 
-            {/* Grid rows */}
             <line x1="80" y1="24" x2="80" y2="216" stroke="#CBD5E1" />
             <line x1="216" y1="24" x2="216" y2="216" stroke="#CBD5E1" />
             <line x1="24" y1="88" x2="354" y2="88" stroke="#E2E8F0" />
@@ -339,7 +337,6 @@ function ExampleDiagramFigure({ diagram }: { diagram: CourseExampleDiagram }) {
               460
             </text>
 
-            {/* Right Formula Callouts */}
             <rect x="378" y="24" width="238" height="192" rx="12" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="2" />
             <text x="497" y="52" textAnchor="middle" fill="#1E3A8A" fontSize="13" fontWeight="700">
               Formules clés (démarrent par =)
@@ -367,7 +364,6 @@ function ExampleDiagramFigure({ diagram }: { diagram: CourseExampleDiagram }) {
             className="h-auto w-full"
           >
             <rect width="640" height="240" rx="12" fill="#F8FAFC" />
-            {/* 3 Audience Zones */}
             <rect x="20" y="24" width="184" height="192" rx="12" fill="#ECFDF5" stroke="#10B981" strokeWidth="2" />
             <text x="112" y="54" textAnchor="middle" fill="#065F46" fontSize="14" fontWeight="700">
               1. Espace privé
@@ -382,7 +378,7 @@ function ExampleDiagramFigure({ diagram }: { diagram: CourseExampleDiagram }) {
               • Groupe familial fermé
             </text>
             <text x="112" y="180" textAnchor="middle" fill="#065F46" fontSize="11" fontWeight="700">
-              Règle : respect &amp; accord
+              Règle : respect & accord
             </text>
 
             <rect x="228" y="24" width="184" height="192" rx="12" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="2" />
@@ -390,7 +386,7 @@ function ExampleDiagramFigure({ diagram }: { diagram: CourseExampleDiagram }) {
               2. Espace scolaire
             </text>
             <text x="320" y="82" textAnchor="middle" fill="#1D4ED8" fontSize="12" fontWeight="600">
-              Classe &amp; professeurs
+              Classe & professeurs
             </text>
             <text x="320" y="114" textAnchor="middle" fill="#1E293B" fontSize="11">
               • Messagerie de l’ENT
@@ -434,7 +430,6 @@ function ExampleDiagramFigure({ diagram }: { diagram: CourseExampleDiagram }) {
             </text>
             <line x1="60" y1="108" x2="580" y2="108" stroke="#CBD5E1" strokeWidth="4" />
 
-            {/* Version 1 */}
             <circle cx="95" cy="108" r="14" fill="#2563EB" />
             <text x="95" y="113" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="700">
               v1
@@ -444,10 +439,9 @@ function ExampleDiagramFigure({ diagram }: { diagram: CourseExampleDiagram }) {
               16h00 · Lina
             </text>
             <text x="95" y="176" textAnchor="middle" fill="#475569" fontSize="11">
-              Plan &amp; partie 1
+              Plan & partie 1
             </text>
 
-            {/* Version 2 */}
             <circle cx="255" cy="108" r="14" fill="#10B981" />
             <text x="255" y="113" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="700">
               v2
@@ -460,7 +454,6 @@ function ExampleDiagramFigure({ diagram }: { diagram: CourseExampleDiagram }) {
               Conclusion intacte
             </text>
 
-            {/* Version 3 (Error) */}
             <circle cx="415" cy="108" r="14" fill="#EF4444" />
             <text x="415" y="113" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="700">
               v3
@@ -473,7 +466,6 @@ function ExampleDiagramFigure({ diagram }: { diagram: CourseExampleDiagram }) {
               Paragraphe effacé
             </text>
 
-            {/* Version 4 (Restore) */}
             <circle cx="555" cy="108" r="14" fill="#0F172A" />
             <text x="555" y="113" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="700">
               v4
@@ -500,7 +492,6 @@ function ExampleDiagramFigure({ diagram }: { diagram: CourseExampleDiagram }) {
             className="h-auto w-full"
           >
             <rect width="640" height="240" rx="12" fill="#F8FAFC" />
-            {/* 3 Trace Pillars */}
             <rect x="24" y="24" width="182" height="114" rx="10" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="2" />
             <text x="115" y="48" textAnchor="middle" fill="#1E3A8A" fontSize="13" fontWeight="700">
               Traces volontaires
@@ -543,13 +534,12 @@ function ExampleDiagramFigure({ diagram }: { diagram: CourseExampleDiagram }) {
               (Droit au retrait si besoin)
             </text>
 
-            {/* Convergence into Identity */}
             <path d="M115 138 L270 172" stroke="#3B82F6" strokeWidth="2" />
             <path d="M320 138 L320 170" stroke="#64748B" strokeWidth="2" />
             <path d="M525 138 L370 172" stroke="#D97706" strokeWidth="2" />
             <rect x="130" y="172" width="380" height="46" rx="10" fill="#0F172A" />
             <text x="320" y="199" textAnchor="middle" fill="#FFFFFF" fontSize="13" fontWeight="700">
-              Identité numérique &amp; e-réputation visible en ligne
+              Identité numérique & e-réputation visible en ligne
             </text>
           </svg>
         )}
@@ -609,7 +599,6 @@ export function CourseView({
 
   const [activeSectionId, setActiveSectionId] = useState<string>(navItems[0].id);
 
-  // Reset step & active anchor when switching chapters
   useEffect(() => {
     setActiveStepIndex(0);
     setActiveSectionId(navItems[0].id);
@@ -693,7 +682,6 @@ export function CourseView({
 
   return (
     <div className="space-y-8">
-      {/* Header & Objectives */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
@@ -705,7 +693,6 @@ export function CourseView({
             <span>Retour au Domaine {domainId}</span>
           </button>
 
-          {/* Quick switcher between the chapters of the active domain */}
           <div
             role="group"
             aria-label="Changer de chapitre de cours"
@@ -761,7 +748,6 @@ export function CourseView({
             </button>
           </div>
 
-          {/* Learning Objectives + Reading Mode Switch */}
           <div className="flex flex-col gap-4 border-t border-slate-100 dark:border-slate-800 pt-5 lg:flex-row lg:items-end lg:justify-between">
             <div className="space-y-2">
               <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
@@ -813,9 +799,7 @@ export function CourseView({
         </div>
       </div>
 
-      {/* Navigable Course Layout: Sticky Sommaire + Main Lesson Stream */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        {/* Navigable Sommaire */}
         <aside className="lg:col-span-4">
           <nav
             aria-label={`Sommaire du cours ${meta.code}`}
@@ -872,7 +856,6 @@ export function CourseView({
           </nav>
         </aside>
 
-        {/* Course Content Area */}
         <div className="space-y-6 lg:col-span-8">
           {readingMode === 'full' ? (
             <>
@@ -884,7 +867,6 @@ export function CourseView({
             </>
           ) : (
             <div className="space-y-5">
-              {/* Step-by-step progress header */}
               <div className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-3 text-xs">
                 <span className="font-semibold text-blue-700 dark:text-blue-400 tabular-nums">
                   Étape {activeStepIndex + 1} sur {navItems.length}
@@ -900,7 +882,6 @@ export function CourseView({
               {activeStepIndex === content.sections.length && renderSandboxSection()}
               {activeStepIndex === content.sections.length + 1 && renderSynthesisSection()}
 
-              {/* Step Previous / Next controls */}
               <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
                 <button
                   type="button"
@@ -942,7 +923,6 @@ export function CourseView({
         </div>
       </div>
 
-      {/* Bottom Course-to-Course Navigation */}
       <div className="flex flex-col-reverse gap-3 border-t border-slate-200 dark:border-slate-800 pt-6 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-3">
           {prevCourseRoute && (

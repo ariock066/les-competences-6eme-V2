@@ -46,6 +46,7 @@ export interface StudentSubmissionRecord {
   startedAt: number;
   submittedAt: number;
   durationSeconds: number;
+  source?: 'local' | 'drive';
 }
 
 export interface SanitizedEvalQuestion {
@@ -146,6 +147,74 @@ async function sendSubmissionToGoogleDrive(submission: StudentSubmissionRecord):
   } catch {
     // Ne bloque pas l'affichage de la correction côté élève en cas de coupure réseau
   }
+}
+
+export async function fetchDriveSubmissions(): Promise<StudentSubmissionRecord[]> {
+  if (!GOOGLE_APPS_SCRIPT_WEBHOOK_URL) return [];
+  try {
+    const separator = GOOGLE_APPS_SCRIPT_WEBHOOK_URL.includes('?') ? '&' : '?';
+    const response = await fetch(`${GOOGLE_APPS_SCRIPT_WEBHOOK_URL}${separator}t=${Date.now()}`, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+    if (!response.ok) return [];
+    const data = await response.json();
+    if (!data?.ok || !Array.isArray(data.submissions)) return [];
+
+    return data.submissions.map((item: Partial<StudentSubmissionRecord>, idx: number) => ({
+      id: typeof item.id === 'string' && item.id ? item.id : `drive-row-${idx}`,
+      code: String(item.code ?? ''),
+      domainId: (['1', '2', '3', '4', '5'].includes(String(item.domainId))
+        ? String(item.domainId)
+        : '1') as DomainId,
+      studentFirstName: String(item.studentFirstName ?? ''),
+      studentLastName: String(item.studentLastName ?? ''),
+      studentClass: String(item.studentClass ?? ''),
+      scoreCorrect: Number(item.scoreCorrect ?? 0),
+      scoreTotal: Number(item.scoreTotal ?? 40),
+      percentage: Number(item.percentage ?? 0),
+      byCompetency:
+        item.byCompetency && typeof item.byCompetency === 'object' ? item.byCompetency : {},
+      generalFeedback: String(
+        item.generalFeedback ?? 'Résultat synchronisé depuis Google Drive (CSV).'
+      ),
+      reviews: Array.isArray(item.reviews) ? item.reviews : [],
+      startedAt: Number(item.startedAt ?? Date.now()),
+      submittedAt: Number(item.submittedAt ?? Date.now()),
+      durationSeconds: Number(item.durationSeconds ?? 0),
+      source: 'drive',
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function mergeSubmissions(
+  localSubs: StudentSubmissionRecord[],
+  driveSubs: StudentSubmissionRecord[]
+): StudentSubmissionRecord[] {
+  const merged: StudentSubmissionRecord[] = [];
+  const seenKeys = new Set<string>();
+
+  const makeDedupeKey = (s: StudentSubmissionRecord) =>
+    `${s.studentLastName.trim().toLowerCase()}|${s.studentFirstName.trim().toLowerCase()}|${s.studentClass.trim().toLowerCase()}|${s.code.trim().toUpperCase()}|${s.percentage}|${s.scoreCorrect}`;
+
+  // On privilégie d'abord les copies locales (qui contiennent le détail des réponses `reviews`)
+  for (const sub of localSubs) {
+    const key = makeDedupeKey(sub);
+    seenKeys.add(key);
+    merged.push({ ...sub, source: sub.source ?? 'local' });
+  }
+
+  for (const sub of driveSubs) {
+    const key = makeDedupeKey(sub);
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
+      merged.push({ ...sub, source: 'drive' });
+    }
+  }
+
+  return merged.sort((a, b) => b.submittedAt - a.submittedAt);
 }
 
 function isStaticHostResponse(res: Response): boolean {
@@ -332,10 +401,11 @@ export async function fetchTeacherDashboard(
 }> {
   if (mode === 'static') {
     const store = loadStaticStore();
+    const driveSubs = await fetchDriveSubmissions();
     return {
       ok: true,
       codes: [...store.accessCodes].sort((a, b) => b.createdAt - a.createdAt),
-      submissions: [...store.submissions].sort((a, b) => b.submittedAt - a.submittedAt),
+      submissions: mergeSubmissions(store.submissions, driveSubs),
     };
   }
 
@@ -355,12 +425,22 @@ export async function fetchTeacherDashboard(
         error: data?.error || 'Impossible de charger le tableau professeur.',
       };
     }
+    const serverSubs = Array.isArray(data.submissions) ? data.submissions : [];
+    const driveSubs = await fetchDriveSubmissions();
     return {
       ok: true,
       codes: Array.isArray(data.codes) ? data.codes : [],
-      submissions: Array.isArray(data.submissions) ? data.submissions : [],
+      submissions: mergeSubmissions(serverSubs, driveSubs),
     };
   } catch {
+    const driveSubs = await fetchDriveSubmissions();
+    if (driveSubs.length > 0) {
+      return {
+        ok: true,
+        codes: [],
+        submissions: driveSubs,
+      };
+    }
     return {
       ok: false,
       codes: [],
@@ -796,6 +876,7 @@ export async function submitStudentEvaluation(params: {
       startedAt: attempt.startedAt,
       submittedAt,
       durationSeconds,
+      source: 'local',
     };
 
     attempt.submittedSubmissionId = submission.id;

@@ -595,6 +595,60 @@ export async function revokeAllActiveTeacherCodes(
   }
 }
 
+export async function clearTeacherEvaluations(
+  token: string,
+  mode: BackendMode,
+  options?: { clearDriveCsv?: boolean }
+): Promise<{ ok: boolean; unauthorized?: boolean; error?: string }> {
+  const clearDriveCsv = Boolean(options?.clearDriveCsv);
+
+  if (mode === 'static') {
+    const store = loadStaticStore();
+    store.accessCodes = [];
+    if (clearDriveCsv) {
+      store.submissions = [];
+    }
+    saveStaticStore(store);
+    await syncCodesToGoogleDrive([]);
+
+    if (clearDriveCsv && GOOGLE_APPS_SCRIPT_WEBHOOK_URL) {
+      try {
+        await fetch(GOOGLE_APPS_SCRIPT_WEBHOOK_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body: JSON.stringify({ action: 'clear_evals' }),
+        });
+      } catch {
+        // Ignore network errors on no-cors request
+      }
+    }
+    return { ok: true };
+  }
+
+  try {
+    const response = await fetch('/api/teacher/evaluations/clear', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ clearDriveCsv }),
+    });
+    if (response.status === 401) {
+      return { ok: false, unauthorized: true };
+    }
+    if (!response.ok) {
+      return { ok: false, error: 'Impossible d’effacer les évaluations.' };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Erreur réseau lors de l’effacement des évaluations.' };
+  }
+}
+
 export function getStaticEvaluationStatus(nowMs: number = Date.now()): EvaluationGlobalStatus {
   const store = loadStaticStore();
   const activeCodes = store.accessCodes.filter((c) => isAccessCodeValid(c, nowMs));

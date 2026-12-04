@@ -104,11 +104,46 @@ interface StaticActiveAttempt {
 }
 
 let staticLoginFailures = { count: 0, resetAt: 0 };
+let cachedRemoteRevokedCodes = new Set<string>();
 
 function formatDateFr(timestampMs: number): string {
   const d = new Date(timestampMs);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+async function syncCodesToGoogleDrive(codes: AccessCodeRecord[]): Promise<void> {
+  if (!GOOGLE_APPS_SCRIPT_WEBHOOK_URL) return;
+  const now = Date.now();
+  const activeCodes = codes
+    .filter((c) => isAccessCodeValid(c, now))
+    .map((c) => ({
+      code: c.code,
+      domainId: c.domainId,
+      createdAt: c.createdAt,
+      expiresAt: c.expiresAt,
+      revoked: false,
+    }));
+  const revokedCodes = codes
+    .filter((c) => c.revoked && c.expiresAt > now - 24 * 60 * 60 * 1000)
+    .map((c) => c.code);
+
+  try {
+    await fetch(GOOGLE_APPS_SCRIPT_WEBHOOK_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      body: JSON.stringify({
+        action: 'sync_codes',
+        activeCodes,
+        revokedCodes,
+      }),
+    });
+  } catch {
+    // Ignore network failures
+  }
 }
 
 async function sendSubmissionToGoogleDrive(submission: StudentSubmissionRecord): Promise<void> {
@@ -199,7 +234,6 @@ function mergeSubmissions(
   const makeDedupeKey = (s: StudentSubmissionRecord) =>
     `${s.studentLastName.trim().toLowerCase()}|${s.studentFirstName.trim().toLowerCase()}|${s.studentClass.trim().toLowerCase()}|${s.code.trim().toUpperCase()}|${s.percentage}|${s.scoreCorrect}`;
 
-  // On privilégie d'abord les copies locales (qui contiennent le détail des réponses `reviews`)
   for (const sub of localSubs) {
     const key = makeDedupeKey(sub);
     seenKeys.add(key);
@@ -465,6 +499,7 @@ export async function generateTeacherCode(
     const record = createSignedAccessCode(domainId, Date.now());
     store.accessCodes.push(record);
     saveStaticStore(store);
+    await syncCodesToGoogleDrive(store.accessCodes);
     return { ok: true, codeRecord: record };
   }
 
@@ -502,6 +537,7 @@ export async function revokeTeacherCode(
       target.revoked = true;
       saveStaticStore(store);
     }
+    await syncCodesToGoogleDrive(store.accessCodes);
     return { ok: true };
   }
 
@@ -537,6 +573,7 @@ export async function revokeAllActiveTeacherCodes(
       }
     }
     saveStaticStore(store);
+    await syncCodesToGoogleDrive(store.accessCodes);
     return { ok: true, revokedCount };
   }
 
@@ -572,15 +609,79 @@ export function getStaticEvaluationStatus(nowMs: number = Date.now()): Evaluatio
   };
 }
 
+async function fetchRemoteEvaluationStatus(): Promise<EvaluationGlobalStatus | null> {
+  if (!GOOGLE_APPS_SCRIPT_WEBHOOK_URL) return null;
+  try {
+    const separator = GOOGLE_APPS_SCRIPT_WEBHOOK_URL.includes('?') ? '&' : '?';
+    const response = await fetch(
+      `${GOOGLE_APPS_SCRIPT_WEBHOOK_URL}${separator}action=status&t=${Date.now()}`,
+      { method: 'GET', cache: 'no-store' }
+    );
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (!data?.ok) return null;
+
+    if (Array.isArray(data.revokedCodes)) {
+      cachedRemoteRevokedCodes = new Set(
+        data.revokedCodes.map((c: unknown) => String(c).trim().toUpperCase())
+      );
+    }
+
+    const now = Date.now();
+    const latestExpiresAt =
+      typeof data.latestExpiresAt === 'number' && data.latestExpiresAt > now
+        ? data.latestExpiresAt
+        : null;
+    const activeDomains = Array.isArray(data.activeDomains)
+      ? (data.activeDomains.filter((d: unknown) =>
+          ['1', '2', '3', '4', '5'].includes(String(d))
+        ) as DomainId[])
+      : [];
+
+    return {
+      evaluationInProgress: Boolean(data.evaluationInProgress) && activeDomains.length > 0,
+      activeDomains,
+      latestExpiresAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function mergeGlobalStatuses(
+  localStatus: EvaluationGlobalStatus,
+  remoteStatus: EvaluationGlobalStatus | null
+): EvaluationGlobalStatus {
+  if (!remoteStatus) return localStatus;
+
+  const mergedDomains = Array.from(
+    new Set([...localStatus.activeDomains, ...remoteStatus.activeDomains])
+  ).sort() as DomainId[];
+
+  const expiresCandidates = [localStatus.latestExpiresAt, remoteStatus.latestExpiresAt].filter(
+    (v): v is number => typeof v === 'number' && v > Date.now()
+  );
+
+  return {
+    evaluationInProgress: localStatus.evaluationInProgress || remoteStatus.evaluationInProgress,
+    activeDomains: mergedDomains,
+    latestExpiresAt: expiresCandidates.length > 0 ? Math.max(...expiresCandidates) : null,
+  };
+}
+
 export async function fetchEvaluationStatus(): Promise<EvaluationGlobalStatus | null> {
   if (isKnownStaticOrigin()) {
-    return getStaticEvaluationStatus();
+    const localStatus = getStaticEvaluationStatus();
+    const remoteStatus = await fetchRemoteEvaluationStatus();
+    return mergeGlobalStatuses(localStatus, remoteStatus);
   }
 
   try {
     const response = await fetch('/api/eval/status', { cache: 'no-store' });
     if (isStaticHostResponse(response)) {
-      return getStaticEvaluationStatus();
+      const localStatus = getStaticEvaluationStatus();
+      const remoteStatus = await fetchRemoteEvaluationStatus();
+      return mergeGlobalStatuses(localStatus, remoteStatus);
     }
     if (!response.ok) {
       return null;
@@ -593,7 +694,9 @@ export async function fetchEvaluationStatus(): Promise<EvaluationGlobalStatus | 
     };
   } catch {
     if (isKnownStaticOrigin()) {
-      return getStaticEvaluationStatus();
+      const localStatus = getStaticEvaluationStatus();
+      const remoteStatus = await fetchRemoteEvaluationStatus();
+      return mergeGlobalStatuses(localStatus, remoteStatus);
     }
     return null;
   }
@@ -676,7 +779,7 @@ function runStaticStartEvaluation(params: {
   const store = loadStaticStore();
   const localRecord = store.accessCodes.find((c) => c.code === normalizedCode);
 
-  if (localRecord?.revoked) {
+  if (localRecord?.revoked || cachedRemoteRevokedCodes.has(normalizedCode)) {
     return {
       ok: false,
       mode: 'static',
@@ -767,6 +870,7 @@ export async function startStudentEvaluation(params: {
   error?: string;
 }> {
   if (isKnownStaticOrigin()) {
+    await fetchRemoteEvaluationStatus();
     return runStaticStartEvaluation(params);
   }
 
@@ -778,6 +882,7 @@ export async function startStudentEvaluation(params: {
     });
 
     if (isStaticHostResponse(response)) {
+      await fetchRemoteEvaluationStatus();
       return runStaticStartEvaluation(params);
     }
 
@@ -805,6 +910,7 @@ export async function startStudentEvaluation(params: {
     };
   } catch {
     if (isKnownStaticOrigin()) {
+      await fetchRemoteEvaluationStatus();
       return runStaticStartEvaluation(params);
     }
     return {

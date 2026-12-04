@@ -226,7 +226,7 @@ export function TeacherDashboardView({
   };
 
   const availableClasses = useMemo(() => {
-    const unique = new Set(submissions.map((s) => s.studentClass));
+    const unique = new Set(submissions.map((s) => s.studentClass).filter(Boolean));
     return Array.from(unique).sort((a, b) => a.localeCompare(b, 'fr'));
   }, [submissions]);
 
@@ -460,8 +460,8 @@ export function TeacherDashboardView({
           className="rounded-xl border border-blue-200 dark:border-blue-900/70 bg-blue-50/70 dark:bg-blue-950/40 px-4 py-3 text-xs leading-relaxed text-blue-950 dark:text-blue-100"
         >
           <strong>Mode autonome (hébergement statique type GitHub Pages) :</strong> les codes d’accès
-          générés (1h10) sont vérifiables sur tous les ordinateurs des élèves. Les résultats
-          affichés dans le tableau ci-dessous correspondent aux évaluations passées sur ce navigateur.
+          générés (1h10) sont vérifiables sur tous les ordinateurs des élèves. Les résultats sont
+          synchronisés avec ton fichier CSV sur Google Drive (et conservés localement sur ce poste).
         </div>
       )}
 
@@ -843,7 +843,14 @@ export function TeacherDashboardView({
                 {filteredSubmissions.map((s) => (
                   <tr key={s.id} className="text-slate-700 dark:text-slate-200 align-top">
                     <td className="py-3 pr-4 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
-                      {s.studentLastName.toUpperCase()} {s.studentFirstName}
+                      <span>
+                        {s.studentLastName.toUpperCase()} {s.studentFirstName}
+                      </span>
+                      {s.source === 'drive' && (
+                        <span className="ml-2 inline-block rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                          Drive
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 pr-4 whitespace-nowrap">{s.studentClass}</td>
                     <td className="py-3 pr-4 whitespace-nowrap">Domaine {s.domainId}</td>
@@ -886,33 +893,34 @@ export function TeacherDashboardView({
                         >
                           Voir copie
                         </button>
-                        {confirmDeleteId !== s.id ? (
-                          <button
-                            type="button"
-                            aria-label={`Supprimer le résultat de ${s.studentFirstName} ${s.studentLastName}`}
-                            onClick={() => setConfirmDeleteId(s.id)}
-                            className="text-slate-400 hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5">
+                        {s.source !== 'drive' &&
+                          (confirmDeleteId !== s.id ? (
                             <button
                               type="button"
-                              onClick={() => void handleDeleteSubmission(s.id)}
-                              className="font-semibold text-red-700 dark:text-red-400 hover:underline cursor-pointer"
+                              aria-label={`Supprimer le résultat de ${s.studentFirstName} ${s.studentLastName}`}
+                              onClick={() => setConfirmDeleteId(s.id)}
+                              className="text-slate-400 hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                             >
-                              Confirmer
+                              <Trash2 className="h-3.5 w-3.5" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(null)}
-                              className="text-slate-500 hover:underline cursor-pointer"
-                            >
-                              Annuler
-                            </button>
-                          </span>
-                        )}
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteSubmission(s.id)}
+                                className="font-semibold text-red-700 dark:text-red-400 hover:underline cursor-pointer"
+                              >
+                                Confirmer
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="text-slate-500 hover:underline cursor-pointer"
+                              >
+                                Annuler
+                              </button>
+                            </span>
+                          ))}
                       </div>
                     </td>
                   </tr>
@@ -962,45 +970,63 @@ export function TeacherDashboardView({
               {inspectedSubmission.generalFeedback}
             </p>
 
-            <div className="space-y-3">
-              {inspectedSubmission.reviews.map((r, idx) => (
-                <div
-                  key={r.questionId}
-                  className={`rounded-xl border p-3.5 text-xs space-y-1.5 ${
-                    r.isCorrect
-                      ? 'border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/40 dark:bg-emerald-950/20'
-                      : 'border-red-200 dark:border-red-900/70 bg-red-50/40 dark:bg-red-950/20'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 font-semibold">
-                    <span className="text-slate-900 dark:text-white">
-                      Q{idx + 1} · Compétence {r.competency}
-                    </span>
-                    <span
-                      className={
-                        r.isCorrect
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-red-700 dark:text-red-400'
-                      }
-                    >
-                      {r.isCorrect ? 'Juste' : 'Faux'}
-                    </span>
-                  </div>
-                  <p className="text-sm font-medium text-slate-900 dark:text-white">{r.prompt}</p>
-                  <p className="text-slate-700 dark:text-slate-300">
-                    <strong>Réponse élève :</strong> {r.studentAnswerLabel}
-                  </p>
-                  {!r.isCorrect && (
-                    <p className="text-emerald-800 dark:text-emerald-300">
-                      <strong>Attendu :</strong> {r.correctAnswerLabel}
+            {inspectedSubmission.reviews.length === 0 ? (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 text-xs text-slate-600 dark:text-slate-300 space-y-2">
+                <p className="font-semibold text-slate-900 dark:text-white">
+                  Synthèse récupérée depuis le fichier CSV sur Google Drive
+                </p>
+                <p>
+                  Le détail question par question n’est pas enregistré dans le CSV, mais voici le
+                  résumé par compétence :{' '}
+                  <span className="font-mono">
+                    {Object.entries(inspectedSubmission.byCompetency)
+                      .map(([comp, stat]) => `${comp}: ${stat.percentage}%`)
+                      .join(' · ') || 'Aucun détail disponible'}
+                  </span>
+                  .
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {inspectedSubmission.reviews.map((r, idx) => (
+                  <div
+                    key={r.questionId}
+                    className={`rounded-xl border p-3.5 text-xs space-y-1.5 ${
+                      r.isCorrect
+                        ? 'border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/40 dark:bg-emerald-950/20'
+                        : 'border-red-200 dark:border-red-900/70 bg-red-50/40 dark:bg-red-950/20'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 font-semibold">
+                      <span className="text-slate-900 dark:text-white">
+                        Q{idx + 1} · Compétence {r.competency}
+                      </span>
+                      <span
+                        className={
+                          r.isCorrect
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-red-700 dark:text-red-400'
+                        }
+                      >
+                        {r.isCorrect ? 'Juste' : 'Faux'}
+                      </span>
+                    </div>
+                    <p className="text-sm font-medium text-slate-900 dark:text-white">{r.prompt}</p>
+                    <p className="text-slate-700 dark:text-slate-300">
+                      <strong>Réponse élève :</strong> {r.studentAnswerLabel}
                     </p>
-                  )}
-                  <p className="text-slate-600 dark:text-slate-400">
-                    <strong>Feedback :</strong> {r.feedback}
-                  </p>
-                </div>
-              ))}
-            </div>
+                    {!r.isCorrect && (
+                      <p className="text-emerald-800 dark:text-emerald-300">
+                        <strong>Attendu :</strong> {r.correctAnswerLabel}
+                      </p>
+                    )}
+                    <p className="text-slate-600 dark:text-slate-400">
+                      <strong>Feedback :</strong> {r.feedback}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
